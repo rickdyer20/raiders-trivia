@@ -1,0 +1,146 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Player {
+  id           Int            @id @default(autoincrement())
+  username     String         @unique
+  displayName  String
+  totalScore   Int            @default(0)
+  correctCount Int            @default(0)
+  wrongCount   Int            @default(0)
+  createdAt    DateTime       @default(now())
+  answers      PlayerAnswer[]
+  liveEntries   LiveParticipant[]
+}
+
+model Question {
+  id            Int            @id @default(autoincrement())
+  text          String
+  optionA       String
+  optionB       String
+  optionC       String
+  optionD       String
+  correctOption String
+  sport         String         @default("General")
+  category      String         @default("General")
+  points        Int            @default(10)
+  answers       PlayerAnswer[]
+  liveSessionQuestions LiveSessionQuestion[]
+}
+
+model PlayerAnswer {
+  id             Int      @id @default(autoincrement())
+  player         Player   @relation(fields: [playerId], references: [id])
+  playerId       Int
+  question       Question @relation(fields: [questionId], references: [id])
+  questionId     Int
+  selectedOption String
+  isCorrect      Boolean
+  answeredAt     DateTime @default(now())
+
+  @@unique([playerId, questionId])
+}
+
+model LiveSession {
+  id               Int                   @id @default(autoincrement())
+  status           String                @default("DRAFT")
+  sport            String
+  questionCount    Int
+  timeLimitSeconds Int
+  createdAt        DateTime              @default(now())
+  startedAt        DateTime?
+  endedAt          DateTime?
+  questions        LiveSessionQuestion[]
+  participants     LiveParticipant[]
+  sponsors         LiveSessionSponsor[]
+  leads            MarketingLead[]
+}
+
+model LiveSessionQuestion {
+  id         Int          @id @default(autoincrement())
+  session     LiveSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  sessionId   Int
+  question    Question     @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  questionId  Int
+  orderIndex  Int
+  answers     LiveAnswer[]
+
+  @@unique([sessionId, questionId])
+  @@unique([sessionId, orderIndex])
+}
+
+model LiveParticipant {
+  id            Int          @id @default(autoincrement())
+  session       LiveSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  sessionId     Int
+  player        Player       @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  playerId      Int
+  joinedAt      DateTime     @default(now())
+  startedAt     DateTime?
+  completedAt   DateTime?
+  answeredCount Int          @default(0)
+  score         Int          @default(0)
+  correctCount  Int          @default(0)
+  wrongCount    Int          @default(0)
+  totalTimeMs   Int?
+  answers       LiveAnswer[]
+
+  @@unique([sessionId, playerId])
+}
+
+model LiveAnswer {
+  id                Int                 @id @default(autoincrement())
+  participant       LiveParticipant     @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  participantId     Int
+  sessionQuestion   LiveSessionQuestion @relation(fields: [sessionQuestionId], references: [id], onDelete: Cascade)
+  sessionQuestionId Int
+  selectedOption    String
+  isCorrect         Boolean
+  answeredAt        DateTime            @default(now())
+
+  @@unique([participantId, sessionQuestionId])
+}
+
+model Sponsor {
+  id          Int                 @id @default(autoincrement())
+  name        String
+  imageUrl    String?
+  headline    String
+  offerText   String
+  signupBlurb String
+  isActive    Boolean             @default(true)
+  createdAt   DateTime            @default(now())
+  sessions    LiveSessionSponsor[]
+  leads       MarketingLead[]
+}
+
+model LiveSessionSponsor {
+  id        Int         @id @default(autoincrement())
+  session    LiveSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  sessionId  Int
+  sponsor    Sponsor     @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+  sponsorId  Int
+  orderIndex Int
+
+  @@unique([sessionId, sponsorId])
+  @@unique([sessionId, orderIndex])
+}
+
+model MarketingLead {
+  id          Int          @id @default(autoincrement())
+  email       String
+  displayName String?
+  createdAt   DateTime     @default(now())
+  session     LiveSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  sessionId   Int?
+  sponsor     Sponsor?     @relation(fields: [sponsorId], references: [id], onDelete: SetNull)
+  sponsorId   Int?
+
+  @@index([email])
+}
