@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
 import {
+  assignAdminSessionSponsors,
+  createAdminSponsor,
   createAdminLiveSession,
   endAdminLiveSession,
   getAdminLiveState,
+  getAdminSponsors,
   getAdminSports,
   startAdminLiveSession,
+  updateAdminSponsor,
 } from '../api';
 
 export default function AdminPanel({ adminKey, onAdminKeyChange }) {
@@ -15,9 +19,22 @@ export default function AdminPanel({ adminKey, onAdminKeyChange }) {
   const [sport, setSport] = useState('');
   const [questionCount, setQuestionCount] = useState(10);
   const [timeLimitSeconds, setTimeLimitSeconds] = useState(60);
+  const [sponsorState, setSponsorState] = useState({ sponsors: [], currentSessionId: null, currentSessionStatus: null });
+  const [selectedSessionSponsorIds, setSelectedSessionSponsorIds] = useState([]);
+  const [sponsorForm, setSponsorForm] = useState({
+    id: null,
+    name: '',
+    imageUrl: '',
+    headline: '',
+    offerText: '',
+    signupBlurb: '',
+    isActive: true,
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [sponsorMessage, setSponsorMessage] = useState('');
   const [sportsLoading, setSportsLoading] = useState(false);
+  const [sponsorsLoading, setSponsorsLoading] = useState(false);
   const [accessDenied, setAccessDenied] = useState(false);
 
   function isForbiddenError(err) {
@@ -70,6 +87,30 @@ export default function AdminPanel({ adminKey, onAdminKeyChange }) {
     }
   }
 
+  async function loadSponsors(key) {
+    if (!key) return;
+    setSponsorsLoading(true);
+    setError('');
+    try {
+      const data = await getAdminSponsors(key);
+      setSponsorState(data);
+      const selected = data.sponsors
+        .filter((sponsor) => sponsor.assignedToCurrentSession)
+        .sort((a, b) => a.id - b.id)
+        .map((sponsor) => sponsor.id);
+      setSelectedSessionSponsorIds(selected);
+      setAccessDenied(false);
+    } catch (err) {
+      if (isForbiddenError(err)) {
+        setAccessDenied(true);
+        setSponsorState({ sponsors: [], currentSessionId: null, currentSessionStatus: null });
+      }
+      setError(getAdminErrorMessage(err));
+    } finally {
+      setSponsorsLoading(false);
+    }
+  }
+
   async function handleUnlockAdmin(e) {
     e.preventDefault();
     const nextKey = draftKey.trim();
@@ -92,10 +133,12 @@ export default function AdminPanel({ adminKey, onAdminKeyChange }) {
 
       setSports(sportOptions);
       setSessionState(adminState);
+      await loadSponsors(nextKey);
       onAdminKeyChange(nextKey);
     } catch (err) {
       setSports([]);
       setSessionState(null);
+      setSponsorState({ sponsors: [], currentSessionId: null, currentSessionStatus: null });
       setAccessDenied(isForbiddenError(err));
       setError(getAdminErrorMessage(err));
     } finally {
@@ -114,11 +157,14 @@ export default function AdminPanel({ adminKey, onAdminKeyChange }) {
       setSports([]);
       setSessionState(null);
       setSport('');
+      setSponsorState({ sponsors: [], currentSessionId: null, currentSessionStatus: null });
+      setSelectedSessionSponsorIds([]);
       return;
     }
 
     loadAdminState(adminKey);
     loadSports(adminKey);
+    loadSponsors(adminKey);
   }, [adminKey]);
 
   useEffect(() => {
@@ -143,6 +189,7 @@ export default function AdminPanel({ adminKey, onAdminKeyChange }) {
         timeLimitSeconds: Number(timeLimitSeconds),
       });
       await loadAdminState(adminKey);
+      await loadSponsors(adminKey);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -157,6 +204,7 @@ export default function AdminPanel({ adminKey, onAdminKeyChange }) {
     try {
       await startAdminLiveSession(adminKey, sessionState.session.id);
       await loadAdminState(adminKey);
+      await loadSponsors(adminKey);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -171,12 +219,100 @@ export default function AdminPanel({ adminKey, onAdminKeyChange }) {
     try {
       await endAdminLiveSession(adminKey, sessionState.session.id);
       await loadAdminState(adminKey);
+      await loadSponsors(adminKey);
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
   }
+
+  function resetSponsorForm() {
+    setSponsorForm({
+      id: null,
+      name: '',
+      imageUrl: '',
+      headline: '',
+      offerText: '',
+      signupBlurb: '',
+      isActive: true,
+    });
+  }
+
+  function beginEditSponsor(sponsor) {
+    setSponsorForm({
+      id: sponsor.id,
+      name: sponsor.name,
+      imageUrl: sponsor.imageUrl || '',
+      headline: sponsor.headline,
+      offerText: sponsor.offerText,
+      signupBlurb: sponsor.signupBlurb,
+      isActive: sponsor.isActive,
+    });
+    setSponsorMessage('Editing sponsor. Update fields and save changes.');
+  }
+
+  async function handleSponsorSubmit(e) {
+    e.preventDefault();
+    setLoading(true);
+    setError('');
+    setSponsorMessage('');
+    try {
+      const payload = {
+        name: sponsorForm.name,
+        imageUrl: sponsorForm.imageUrl,
+        headline: sponsorForm.headline,
+        offerText: sponsorForm.offerText,
+        signupBlurb: sponsorForm.signupBlurb,
+        isActive: sponsorForm.isActive,
+      };
+
+      if (sponsorForm.id) {
+        await updateAdminSponsor(adminKey, sponsorForm.id, payload);
+        setSponsorMessage('Sponsor updated.');
+      } else {
+        await createAdminSponsor(adminKey, payload);
+        setSponsorMessage('Sponsor created.');
+      }
+
+      resetSponsorForm();
+      await loadSponsors(adminKey);
+      await loadAdminState(adminKey);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function toggleSessionSponsorSelection(sponsorId) {
+    setSelectedSessionSponsorIds((prev) => {
+      if (prev.includes(sponsorId)) {
+        return prev.filter((id) => id !== sponsorId);
+      }
+
+      return [...prev, sponsorId];
+    });
+  }
+
+  async function handleSaveSessionSponsors() {
+    if (!sessionState?.session?.id) return;
+    setLoading(true);
+    setError('');
+    setSponsorMessage('');
+    try {
+      await assignAdminSessionSponsors(adminKey, sessionState.session.id, selectedSessionSponsorIds);
+      setSponsorMessage('Session sponsor rotation updated.');
+      await loadSponsors(adminKey);
+      await loadAdminState(adminKey);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const activeSponsors = sponsorState.sponsors.filter((sponsor) => sponsor.isActive);
 
   if (!adminKey || accessDenied) {
     return (
@@ -321,6 +457,137 @@ export default function AdminPanel({ adminKey, onAdminKeyChange }) {
           </ol>
         </div>
       )}
+
+      <div className="admin-session-card">
+        <h3>Sponsor Ops</h3>
+        <p className="admin-copy">
+          Prospect, track, and publish sponsor cards that appear during live quiz questions.
+        </p>
+
+        <form className="admin-sponsor-form" onSubmit={handleSponsorSubmit}>
+          <label>
+            Sponsor Name
+            <input
+              type="text"
+              value={sponsorForm.name}
+              onChange={(e) => setSponsorForm((prev) => ({ ...prev, name: e.target.value }))}
+              placeholder="Sponsor name"
+              required
+              disabled={loading || sponsorsLoading}
+            />
+          </label>
+          <label>
+            Logo URL
+            <input
+              type="url"
+              value={sponsorForm.imageUrl}
+              onChange={(e) => setSponsorForm((prev) => ({ ...prev, imageUrl: e.target.value }))}
+              placeholder="https://..."
+              disabled={loading || sponsorsLoading}
+            />
+          </label>
+          <label>
+            Headline
+            <input
+              type="text"
+              value={sponsorForm.headline}
+              onChange={(e) => setSponsorForm((prev) => ({ ...prev, headline: e.target.value }))}
+              placeholder="Promotional headline"
+              required
+              disabled={loading || sponsorsLoading}
+            />
+          </label>
+          <label>
+            Offer Text
+            <input
+              type="text"
+              value={sponsorForm.offerText}
+              onChange={(e) => setSponsorForm((prev) => ({ ...prev, offerText: e.target.value }))}
+              placeholder="Offer details"
+              required
+              disabled={loading || sponsorsLoading}
+            />
+          </label>
+          <label>
+            Signup Blurb
+            <input
+              type="text"
+              value={sponsorForm.signupBlurb}
+              onChange={(e) => setSponsorForm((prev) => ({ ...prev, signupBlurb: e.target.value }))}
+              placeholder="Email signup prompt"
+              required
+              disabled={loading || sponsorsLoading}
+            />
+          </label>
+          <label className="admin-inline-toggle">
+            <input
+              type="checkbox"
+              checked={sponsorForm.isActive}
+              onChange={(e) => setSponsorForm((prev) => ({ ...prev, isActive: e.target.checked }))}
+              disabled={loading || sponsorsLoading}
+            />
+            Active Sponsor
+          </label>
+          <div className="admin-actions">
+            <button className="btn-primary" type="submit" disabled={loading || sponsorsLoading}>
+              {sponsorForm.id ? 'Save Sponsor Changes' : 'Add Sponsor'}
+            </button>
+            {sponsorForm.id ? (
+              <button className="btn-secondary" type="button" onClick={resetSponsorForm} disabled={loading || sponsorsLoading}>
+                Cancel Edit
+              </button>
+            ) : null}
+          </div>
+        </form>
+
+        {sponsorMessage ? <p className="admin-copy">{sponsorMessage}</p> : null}
+
+        <div className="admin-sponsor-list">
+          {sponsorState.sponsors.map((sponsor) => (
+            <div key={sponsor.id} className="admin-sponsor-item">
+              <div>
+                <p><strong>{sponsor.name}</strong> {sponsor.isActive ? '(Active)' : '(Inactive)'}</p>
+                <p>{sponsor.headline}</p>
+                <p>Leads: {sponsor.leadCount} · Active sessions: {sponsor.activeSessionCount}</p>
+              </div>
+              <button className="btn-secondary" type="button" onClick={() => beginEditSponsor(sponsor)} disabled={loading || sponsorsLoading}>
+                Edit
+              </button>
+            </div>
+          ))}
+          {sponsorState.sponsors.length === 0 && !sponsorsLoading ? <p className="admin-copy">No sponsors found.</p> : null}
+        </div>
+
+        {sessionState?.session ? (
+          <div className="admin-session-sponsors">
+            <h4>Current Session Sponsor Rotation</h4>
+            <p className="admin-copy">Select 1-8 active sponsors to display across live questions.</p>
+            <div className="admin-sponsor-grid">
+              {activeSponsors.map((sponsor) => (
+                <label key={sponsor.id} className="admin-sponsor-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={selectedSessionSponsorIds.includes(sponsor.id)}
+                    onChange={() => toggleSessionSponsorSelection(sponsor.id)}
+                    disabled={loading || sponsorsLoading}
+                  />
+                  <span>{sponsor.name}</span>
+                </label>
+              ))}
+            </div>
+            <div className="admin-actions">
+              <button
+                className="btn-primary"
+                type="button"
+                onClick={handleSaveSessionSponsors}
+                disabled={loading || sponsorsLoading || selectedSessionSponsorIds.length < 1 || selectedSessionSponsorIds.length > 8}
+              >
+                Save Session Sponsors
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

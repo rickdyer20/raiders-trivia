@@ -153,3 +153,28 @@ export function endAdminLiveSession(adminKey, sessionId) {
     method: 'POST',
   });
 }
+
+export function getAdminSponsors(adminKey) {
+  return adminFetch('/api/admin/live/sponsors', adminKey);
+}
+
+export function createAdminSponsor(adminKey, payload) {
+  return adminFetch('/api/admin/live/sponsors', adminKey, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAdminSponsor(adminKey, sponsorId, payload) {
+  return adminFetch(`/api/admin/live/sponsors/${sponsorId}`, adminKey, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function assignAdminSessionSponsors(adminKey, sessionId, sponsorIds) {
+  return adminFetch(`/api/admin/live/session/${sessionId}/sponsors`, adminKey, {
+    method: 'POST',
+    body: JSON.stringify({ sponsorIds }),
+  });
+}

@@ -389,6 +389,69 @@ body {
   gap: 0.75rem;
 }
 
+.admin-sponsor-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+  margin: 1rem 0;
+}
+
+.admin-inline-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #cbd5e1;
+}
+
+.admin-inline-toggle input {
+  width: 1rem;
+  height: 1rem;
+}
+
+.admin-sponsor-list {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.admin-sponsor-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  border: 1px solid #334155;
+  border-radius: 0.75rem;
+  padding: 0.9rem;
+  background: #0f172a;
+}
+
+.admin-session-sponsors {
+  margin-top: 1.25rem;
+  border-top: 1px solid #334155;
+  padding-top: 1rem;
+}
+
+.admin-session-sponsors h4 {
+  margin-bottom: 0.4rem;
+}
+
+.admin-sponsor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin: 0.8rem 0;
+}
+
+.admin-sponsor-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid #334155;
+  border-radius: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  background: #0f172a;
+}
+
 .sponsor-panel {
   align-self: start;
   position: sticky;
